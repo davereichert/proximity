@@ -53,6 +53,15 @@ export function ControlPanel() {
           <span className="switch-btn__label">CLOSED</span>
         </button>
       </div>
+
+      <div className="control-nav">
+        <a className="control-nav__link" href="/ticket">
+          New Ticket
+        </a>
+        <a className="control-nav__link" href="/records">
+          Records
+        </a>
+      </div>
     </div>
   );
 }

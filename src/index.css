@@ -409,3 +409,29 @@ body {
   font-size: 15px;
   line-height: 1.4;
 }
+
+/* Control Page Navigation */
+
+.control-nav {
+  width: 100%;
+  max-width: 1000px;
+  display: flex;
+  gap: 16px;
+}
+
+.control-nav__link {
+  flex: 1;
+  text-align: center;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--navy-800);
+  border: 2px solid var(--navy-700);
+  color: var(--slate-100);
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.control-nav__link:active {
+  transform: scale(0.98);
+}
