@@ -23,6 +23,7 @@ export function RecordsView() {
 
   return (
     <div className="control-page records-page">
+      <a className="back-link" href="/">← Console</a>
       <header className="control-header">
         <div>
           <div className="control-header__title">Records</div>

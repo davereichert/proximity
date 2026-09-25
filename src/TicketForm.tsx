@@ -12,7 +12,7 @@ export function TicketForm() {
     event.preventDefault();
     if (!canSubmit) return;
 
-    setConfirmedName(name);
+    setConfirmedName(name.trim());
     setTimeout(() => {
       window.location.href = "/";
     }, 1500);
@@ -28,6 +28,7 @@ export function TicketForm() {
 
   return (
     <div className="control-page ticket-page">
+      <a className="back-link" href="/">← Console</a>
       <header className="control-header">
         <div className="control-header__logo">
           <HeadsetIcon className="control-header__logo-icon" />
