@@ -270,3 +270,66 @@ body {
   font-size: min(5vw, 52px);
   letter-spacing: 1px;
 }
+
+/* Ticket Form Page */
+
+.ticket-page {
+  justify-content: flex-start;
+}
+
+.ticket-form {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ticket-form__label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--slate-300);
+}
+
+.ticket-form__input,
+.ticket-form__textarea {
+  width: 100%;
+  border-radius: 12px;
+  border: 2px solid var(--navy-700);
+  background: var(--navy-800);
+  color: var(--slate-100);
+  padding: 14px 16px;
+  font-size: 16px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.ticket-form__input:focus,
+.ticket-form__textarea:focus {
+  outline: none;
+  border-color: var(--accent-blue);
+}
+
+.ticket-form__submit {
+  margin-top: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  border: none;
+  background: var(--accent-blue);
+  color: white;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ticket-form__submit:disabled {
+  background: var(--navy-700);
+  color: var(--slate-400);
+  cursor: not-allowed;
+}
+
+.ticket-confirmation {
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 700;
+  color: #4ade80;
+}
