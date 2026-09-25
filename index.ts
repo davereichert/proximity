@@ -1,5 +1,6 @@
 import control from "./index.html";
 import display from "./display.html";
+import workspace from "./workspace.html";
 import type { ServerWebSocket } from "bun";
 
 type SupportStatus = "open" | "closed";
@@ -19,6 +20,8 @@ const server = Bun.serve({
   routes: {
     "/": control,
     "/display": display,
+    "/ticket": workspace,
+    "/records": workspace,
   },
   fetch(req, server) {
     const url = new URL(req.url);
