@@ -333,3 +333,79 @@ body {
   font-weight: 700;
   color: #4ade80;
 }
+
+/* Records Page */
+
+.records-page {
+  align-items: stretch;
+}
+
+.records-filter-bar {
+  width: 100%;
+  max-width: 1000px;
+  align-self: center;
+  display: flex;
+  gap: 12px;
+}
+
+.records-filter-btn {
+  flex: 1;
+  padding: 14px;
+  border-radius: 12px;
+  border: 2px solid var(--navy-700);
+  background: var(--navy-800);
+  color: var(--slate-300);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.records-filter-btn--active {
+  opacity: 1;
+  border-color: var(--accent-blue);
+  background: rgba(37, 99, 235, 0.25);
+  color: var(--slate-100);
+}
+
+.records-grid {
+  width: 100%;
+  max-width: 1000px;
+  align-self: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.ticket-card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15);
+}
+
+.ticket-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.ticket-card__name {
+  font-weight: 700;
+  color: #111827;
+  font-size: 17px;
+}
+
+.ticket-card__date {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.ticket-card__problem {
+  margin: 0;
+  color: #374151;
+  font-size: 15px;
+  line-height: 1.4;
+}

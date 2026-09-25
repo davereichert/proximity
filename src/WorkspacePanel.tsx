@@ -1,14 +1,11 @@
 import { TicketForm } from "./TicketForm";
+import { RecordsView } from "./RecordsView";
 
 export function WorkspacePanel() {
   const pathname = window.location.pathname;
 
   if (pathname === "/records") {
-    return (
-      <div className="control-page">
-        <p>Records placeholder</p>
-      </div>
-    );
+    return <RecordsView />;
   }
 
   return <TicketForm />;
