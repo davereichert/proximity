@@ -8,9 +8,11 @@ services:
     environment:
       DATABASE_URL: postgres://proxydisplay_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@db:5432/proxydisplay
       APP_TIMEZONE: Europe/Zurich
+    # Plain depends_on on purpose: podman-compose can hang forever on
+    # `condition: service_healthy`. The app doesn't need to wait: it starts
+    # without the DB and the ticket API answers 503 until Postgres is up.
     depends_on:
-      db:
-        condition: service_healthy
+      - db
 
   db:
     image: docker.io/library/postgres:17-alpine
