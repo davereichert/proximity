@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, deleteTicket, updateTicket } from "./ticketsApi";
 import { formatDateTime } from "./formatDate";
+import { CheckMarkIcon } from "./icons";
 import { NAME_MAX, PROBLEM_MAX, type Ticket, type TicketPatch, type TicketView } from "./shared/tickets";
 
 interface TicketCardProps {
@@ -73,9 +74,27 @@ export function TicketCard({ ticket, view, onRemoved, onUpdated }: TicketCardPro
   }
 
   const canSave = name.trim().length > 0 && problem.trim().length > 0 && !busy;
+  const registered = ticket.registeredAt !== null;
 
   return (
-    <div className="ticket-card">
+    <div className={`ticket-card ${registered ? "ticket-card--registered" : ""}`}>
+      {!editing && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={registered}
+          aria-label={registered ? "Registered — tap to undo" : "Mark as registered"}
+          title={registered ? "Registered" : "Mark as registered"}
+          className="ticket-card__check"
+          disabled={busy}
+          onClick={() => toggleRegistered(!registered)}
+        >
+          <span className="ticket-card__check-circle">
+            <CheckMarkIcon className="ticket-card__check-icon" />
+          </span>
+        </button>
+      )}
+
       {editing ? (
         <div className="ticket-card__edit">
           <input
@@ -130,28 +149,17 @@ export function TicketCard({ ticket, view, onRemoved, onUpdated }: TicketCardPro
           </>
         ) : (
           <>
-            <label className="ticket-card__registered">
-              <input
-                type="checkbox"
-                checked={ticket.registeredAt !== null}
-                disabled={busy}
-                onChange={(e) => toggleRegistered(e.target.checked)}
-              />
-              Registered
-            </label>
-            <div className="ticket-card__actions">
-              <button type="button" className="ticket-card__btn" onClick={startEdit} disabled={busy}>
-                Edit
-              </button>
-              <button
-                type="button"
-                className="ticket-card__btn ticket-card__btn--danger"
-                onClick={remove}
-                disabled={busy}
-              >
-                Delete
-              </button>
-            </div>
+            <button type="button" className="ticket-card__btn" onClick={startEdit} disabled={busy}>
+              Edit
+            </button>
+            <button
+              type="button"
+              className="ticket-card__btn ticket-card__btn--danger"
+              onClick={remove}
+              disabled={busy}
+            >
+              Delete
+            </button>
           </>
         )}
       </div>
