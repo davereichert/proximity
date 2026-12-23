@@ -4,6 +4,7 @@ import { CheckCircleIcon, CloseCircleIcon, HeadsetIcon } from "./icons";
 export function ControlPanel() {
   const status = useSupportStore((s) => s.status);
   const setStatus = useSupportStore((s) => s.setStatus);
+  const connected = useSupportStore((s) => s.connected);
 
   return (
     <div className="control-page">
@@ -16,6 +17,12 @@ export function ControlPanel() {
           <div className="control-header__subtitle">Tap a button to update the display</div>
         </div>
       </header>
+
+      {!connected && (
+        <div className="connection-banner" role="alert">
+          Reconnecting…
+        </div>
+      )}
 
       <div className={`status-banner status-banner--${status}`}>
         {status === "open" ? (
@@ -36,6 +43,7 @@ export function ControlPanel() {
           }`}
           onClick={() => setStatus("open")}
           aria-pressed={status === "open"}
+          disabled={!connected}
         >
           <CheckCircleIcon className="switch-btn__icon" />
           <span className="switch-btn__label">OPEN</span>
@@ -48,6 +56,7 @@ export function ControlPanel() {
           }`}
           onClick={() => setStatus("closed")}
           aria-pressed={status === "closed"}
+          disabled={!connected}
         >
           <CloseCircleIcon className="switch-btn__icon" />
           <span className="switch-btn__label">CLOSED</span>

@@ -5,6 +5,7 @@ const EMERGENCY_PHONE = "+41 52 235 74 64";
 
 export function DisplayPanel() {
   const status = useSupportStore((s) => s.status);
+  const connected = useSupportStore((s) => s.connected);
   const isOpen = status === "open";
 
   return (
@@ -57,6 +58,7 @@ export function DisplayPanel() {
           <p className="status-sign__phone">{EMERGENCY_PHONE}</p>
         </div>
       )}
+      {!connected && <span className="display-offline-dot" aria-label="reconnecting" />}
     </main>
   );
 }

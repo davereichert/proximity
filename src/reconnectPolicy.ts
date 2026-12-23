@@ -15,11 +15,20 @@ export function backoffDelay(attempt: number): number {
 }
 
 /** True when a ping was sent, nothing has arrived since, and the pong timeout has passed. */
-export function isHeartbeatOverdue(pingSentAt: number | null, lastMessageAt: number, now: number): boolean {
-  return pingSentAt !== null && lastMessageAt < pingSentAt && now - pingSentAt >= PONG_TIMEOUT_MS;
+export function isHeartbeatOverdue(
+  pingSentAt: number | null,
+  lastMessageAt: number,
+  now: number,
+  timeoutMs: number = PONG_TIMEOUT_MS,
+): boolean {
+  return pingSentAt !== null && lastMessageAt < pingSentAt && now - pingSentAt >= timeoutMs;
 }
 
 /** True once the socket has been down long enough that a (guarded) page reload is worth trying. */
-export function shouldTryReload(disconnectedSince: number | null, now: number): boolean {
-  return disconnectedSince !== null && now - disconnectedSince >= RELOAD_AFTER_MS;
+export function shouldTryReload(
+  disconnectedSince: number | null,
+  now: number,
+  afterMs: number = RELOAD_AFTER_MS,
+): boolean {
+  return disconnectedSince !== null && now - disconnectedSince >= afterMs;
 }

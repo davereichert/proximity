@@ -12,6 +12,7 @@
   --status-green-dark: #0f7a37;
   --status-red: #dc2626;
   --status-red-dark: #b91c1c;
+  --warning-amber: #f59e0b;
 
   color-scheme: light;
 }
@@ -184,8 +185,40 @@ body {
     0 20px 50px rgba(220, 38, 38, 0.35);
 }
 
+/* Shown while the WebSocket is down; the switch buttons are disabled meanwhile */
+
+.connection-banner {
+  width: 100%;
+  max-width: 1000px;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 3px solid var(--warning-amber);
+  color: var(--warning-amber);
+  font-size: clamp(16px, 2.2vw, 22px);
+  font-weight: 700;
+  text-align: center;
+}
+
+.switch-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
 
 /* Display Page (full screen sign) */
+
+/* Small, unobtrusive marker while reconnecting; the sign keeps the last status */
+.display-offline-dot {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--slate-400);
+}
 
 .display-page {
   height: 100vh;
