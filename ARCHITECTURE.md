@@ -1,118 +1,175 @@
 # proxydisplay — how it works
 
-A two-screen IT support status sign:
+An IT help-desk system with two parts:
 
-- **Control page** (`/`) — a touch console (meant for an iPad at the help desk) where a staff member taps "OPEN" or "CLOSED".
-- **Display page** (`/display`) — a full-screen sign (meant for a monitor/kiosk outside the office) that shows the current status to visitors, in English and German.
+1. **A status sign.** Staff tap OPEN or CLOSED on an iPad. A full-screen sign outside the office shows the current status to visitors, in English and German.
+2. **A ticket log.** Staff write down walk-in visitors (name + problem) by hand. Later they copy each one into the organisation's real ticket system and tick it off as "registered".
 
-The two pages are different browser tabs/devices. They stay in sync over a WebSocket: tapping a button on the control page updates a single piece of state on the server, which immediately pushes the new status to every connected display (and control) page.
+Pages:
+
+| Page | Who | What |
+|---|---|---|
+| `/` control | staff iPads | OPEN/CLOSED buttons, links to New Ticket and Records |
+| `/ticket` | staff iPads | form: visitor name + problem → saved to Postgres |
+| `/records` | staff iPads | ticket cards with Today / Yesterday / Week / Registered tabs; edit, delete, "Registered" checkbox |
+| `/display` | everyone **except** the staff iPads | the visitor-facing sign |
+
+The status lives in memory on the server and is pushed over a WebSocket. Tickets live in PostgreSQL and are read and written through a JSON API.
 
 ## Runtime & stack
 
-- [Bun](https://bun.com) as the server, bundler, and dev server — no Node, no Vite, no Express (see `CLAUDE.md` for the house rules).
-- React 19, rendered per-page via Bun's HTML-import bundling (each HTML file pulls in its own `*-entry.tsx`).
-- [Zustand](https://github.com/pmndrs/zustand) on the client for the tiny bit of shared state (current status + WebSocket connection).
-- Plain CSS (`src/index.css`), no Tailwind/CSS-in-JS.
+- [Bun](https://bun.com) as server, bundler and dev server. There is no Node, Vite or Express (see `CLAUDE.md`).
+- React 19, rendered per page via Bun's HTML imports (each HTML file pulls in its own `*-entry.tsx`).
+- [Zustand](https://github.com/pmndrs/zustand) for client state (status, connection, ticket refresh signal).
+- PostgreSQL 17 via Bun's built-in `Bun.sql` client. There is no ORM and no extra driver.
+- Plain CSS (`src/index.css`).
+- Podman + `podman compose` for deployment (app, db, nginx).
 
-## Request flow
+## Code map
 
 ```
-                 ┌─────────────┐        WS: {type:"set", status}
-  staff taps ───▶│ ControlPanel │───────────────────────────────┐
-  OPEN/CLOSED    └─────────────┘                                ▼
-                                                          ┌──────────────┐
-                                                          │  index.ts     │
-                                                          │  (Bun.serve)  │
-                                                          │  currentStatus│
-                                                          └──────────────┘
-                                                                  │
-                                              WS broadcast: {type:"status", status}
-                                                                  ▼
-                                                          ┌──────────────┐
-                                                          │ DisplayPanel  │──▶ visitors see
-                                                          └──────────────┘    the sign update
+index.ts                  entry: reads env, wires DB + routes, calls startServer()
+src/server/app.ts         Bun.serve: pages, /ws protocol, status state, mounts API routes
+src/server/ticketRoutes.ts  /api/tickets handlers (content type, size, validation, status codes)
+src/server/validation.ts  pure input validation (ids, views, bodies)
+src/server/ticketRepo.ts  the fixed SQL queries
+src/server/db.ts          lazy Bun.sql client, connection-error detection, time zone
+src/shared/tickets.ts     Ticket types + limits shared by server and browser
+src/connection.ts         self-healing browser WebSocket
+src/reconnectPolicy.ts    pure timing rules for connection.ts
+src/store.ts              Zustand store on top of connection.ts
+src/ticketsApi.ts         browser fetch wrappers for /api/tickets
+src/ControlPanel.tsx, DisplayPanel.tsx, TicketForm.tsx, RecordsView.tsx, TicketCard.tsx
+db/init/                  schema + least-privilege role (runs once on an empty volume)
+nginx/                    reverse proxy + IP allowlists
+tests/                    bun test suites
 ```
 
-The server ([`index.ts`](index.ts)) is the single source of truth for status — it's just an in-memory variable (`currentStatus`), not a database. **Restarting the server resets the status to `"closed"`.**
+## Status sign
 
-## Server (`index.ts`)
+```
+staff taps ─▶ ControlPanel ──WS {type:"set"}──▶ app.ts (currentStatus) ──WS {type:"status"}──▶ every page
+```
 
-- `Bun.serve()` with `routes`:
-  - `"/"` → `index.html` (control page)
-  - `"/display"` → `display.html` (display page)
-- A raw `fetch` handler upgrades any request to `/ws` into a WebSocket connection; everything else 404s.
-- WebSocket pub/sub, using Bun's built-in topic system (`ws.subscribe` / `server.publish`) instead of tracking a client list manually:
-  - On `open`: the new client is subscribed to the `"status"` topic and immediately sent the current status, so a freshly loaded display page doesn't have to wait for the next change.
-  - On `message`: if the payload is `{type: "set", status: "open" | "closed"}`, the server updates `currentStatus` and publishes `{type: "status", status}` to every subscriber (including the sender — the control page updates itself the same way the display does).
-- `NODE_ENV=production` disables Bun's dev mode (HMR/console forwarding); this is set in the `Dockerfile`.
+- The server is the single source of truth. `currentStatus` is an in-memory variable, so **restarting the app resets the status to `closed`**.
+- `setStatus()` in the store only *sends* `{type:"set"}`. The UI changes when the server echoes `{type:"status"}` back. Every tab is therefore exactly in sync with the server, not optimistically updated.
+- On connect, the server immediately sends the current status, so a freshly (re)connected page catches up without waiting.
+- `SupportStatus = "open" | "closed"` is declared in both `src/server/app.ts` and `src/store.ts`. If you add a status, update both.
 
-## Client state (`src/store.ts`)
+**To change the emergency phone number**, edit `EMERGENCY_PHONE` at the top of `src/DisplayPanel.tsx`. **To change the wording**, edit the JSX in `DisplayPanel.tsx` directly; there's no i18n library.
 
-A single Zustand store, shared by both pages:
+### WebSocket protocol (`/ws`)
 
-- Opens one WebSocket to `${location.host}/ws` (using `wss://` automatically when the page is served over HTTPS).
-- `status`: `"open" | "closed"`, defaults to `"closed"` until the server's initial message arrives.
-- `connected`: tracks socket open/close, currently unused in the UI but available if you want to show a "disconnected" indicator later.
-- `setStatus(status)`: sends `{type: "set", status}` to the server — it does **not** set local state directly. The UI only updates once the server echoes the change back over the socket. This keeps every open tab (control or display) provably in sync with the server rather than optimistically-updated and possibly wrong.
+| Direction | Message | Meaning |
+|---|---|---|
+| client → server | `{type:"set", status:"open"\|"closed"}` | change the status (broadcast to everyone) |
+| client → server | `{type:"ping"}` | heartbeat; answered to the sender only |
+| client → server | `{type:"subscribe", topic:"tickets"}` | staff pages opt in to ticket-change signals (no other topic is accepted) |
+| server → client | `{type:"status", status}` | current status (on connect and on every change) |
+| server → client | `{type:"pong"}` | heartbeat reply |
+| server → client | `{type:"tickets-changed"}` | some ticket changed; refetch from the API. **Carries no ticket data** |
 
-Both `index.ts` and `store.ts` independently declare `type SupportStatus = "open" | "closed"`. There's no shared types package — if you ever add a third status, **update both files**.
+`/ws` must stay open to every device (the display needs it), which is why ticket *content* never goes over it.
 
-## Pages
+### Connection health (`src/connection.ts`)
 
-### Control page — `index.html` → `src/control-entry.tsx` → [`src/ControlPanel.tsx`](src/ControlPanel.tsx)
+iPads sleep. A sleeping iPad stops answering the server's keep-alive pings, the server drops its socket, and a socket that never reconnects silently swallows taps after wake-up. Every page therefore uses a self-healing connection:
 
-Large touch-friendly OPEN/CLOSED buttons for a staff member. Reads `status` and calls `setStatus` from the store. Purely presentational — all the real logic is the store + server round trip described above.
+- **Reconnects after any drop**, with backoff of 0.5 s, 1 s, 2 s and so on, capped at 10 s, forever.
+- **Reconnects immediately on wake:** `visibilitychange` (to visible), `pageshow`, `focus`, `online`. If the socket still looks open on wake, it sends a ping at once to check.
+- **Heartbeat:** while the page is visible, `{type:"ping"}` every 10 s. No reply within 5 s means the socket is dead (half-open sockets after sleep often never fire `close`), so it's replaced.
+- **No silent taps:** while disconnected, the control page shows "Reconnecting…" and disables OPEN/CLOSED. The display shows a small grey dot in the corner and keeps the last status.
+- **Last-resort reload:** after 2 minutes down, the page reloads once, but only if a `fetch` of its own URL succeeds. A blind reload while the server is unreachable would leave Safari on "can't open page", which never retries.
 
-### Display page — `display.html` → `src/display-entry.tsx` → [`src/DisplayPanel.tsx`](src/DisplayPanel.tsx)
+The timing values are in `src/reconnectPolicy.ts`.
 
-Renders one of two full-screen "sign" cards depending on `status`, each with an English headline/subtitle, a divider, then the German translation:
+## Tickets
 
-- **Open**: green icon (`SupportOpenIcon`), "IT support is available at the moment" / "Zurzeit ist ein IT-Mitarbeiter erreichbar." No phone number — nothing urgent to call about.
-- **Closed**: red icon (`SupportClosedIcon`), "No IT operator is available at the moment" / "Zurzeit ist kein IT Mitarbeiter erreichbar.", plus an emergency-contact block with the phone number.
+### Database
 
-**To change the emergency phone number**, edit the `EMERGENCY_PHONE` constant at the top of `src/DisplayPanel.tsx` — it's used in one place only.
+- Container `db` (`postgres:17-alpine`), data in the named volume `pgdata`.
+- **Port 5432 is not published.** Only `app` reaches it over the compose network. (`docker-compose.dev.yml` publishes it on `127.0.0.1` for local development only.)
+- `db/init/01-schema.sql` creates the `tickets` table; `db/init/02-app-role.sh` creates the login `proxydisplay_app`. Both run **once**, when the volume is first created.
+- The app connects as `proxydisplay_app`, which may only `SELECT/INSERT/UPDATE/DELETE` ticket rows. It cannot drop or alter tables or create objects. The `postgres` superuser is only for the init scripts and admin work.
+- Schema changes later need a migration step (the init scripts won't re-run on an existing volume).
 
-**To change the wording**, edit the JSX directly in `DisplayPanel.tsx`; there's no i18n library, the English and German strings are just written out inline one after another.
+```
+tickets(id bigint identity PK, name text 1..100, problem text 1..2000,
+        created_at timestamptz, updated_at timestamptz, registered_at timestamptz NULL)
+```
 
-### Icons (`src/icons.tsx`)
+"Registered" means `registered_at IS NOT NULL`. Ticking sets it (keeping the first time if ticked twice), and unticking clears it. Registered tickets are never deleted by ticking; they just leave the normal lists.
 
-Hand-drawn inline SVG components, no icon library:
+### API (`/api/tickets`)
 
-- `CheckCircleIcon` / `CloseCircleIcon` — small generic status glyphs, used on the control page's status banner and switch buttons.
-- `SupportOpenIcon` / `SupportClosedIcon` — the larger "person at a help desk" icon shown on the display page, green with a checkmark badge vs. red with an X badge.
-- `HeadsetIcon` — used in the control page header/logo.
+| Method & path | Body | Result |
+|---|---|---|
+| `GET /api/tickets?view=today\|yesterday\|week\|registered` | none | `200 {tickets}` |
+| `POST /api/tickets` | `{name, problem}` | `201 {ticket}` |
+| `PATCH /api/tickets/:id` | any non-empty subset of `{name, problem, registered}` | `200 {ticket}` or `404` |
+| `DELETE /api/tickets/:id` | none | `204` or `404` |
 
-### Styling (`src/index.css`)
+`Ticket = {id: string, name, problem, createdAt, updatedAt, registeredAt: string|null}`, with ISO timestamps.
 
-One shared stylesheet for both pages (imported by both entry files). Organized in three sections, in this order in the file:
+Views use calendar days in `APP_TIMEZONE` (default `Europe/Zurich`), computed in SQL. The client never sends date ranges.
 
-1. **Control Page** — dark theme, `.control-page`, `.status-banner`, `.switch-btn` etc.
-2. **Display Page** — light theme, `.display-page`, `.status-sign` (the white card) and its `__icon` / `__title` / `__subtitle` / `__divider` / `__call-label` / `__phone` children, shared by both the open and closed variants via `.status-sign--open` / `.status-sign--closed` modifiers.
+- `today` / `yesterday` / `week` (last 7 days including today): unregistered only, newest first, max 500.
+- `registered`: the 10 most recently registered.
 
-Colors are defined once as CSS custom properties at the top of the file (`--status-green`, `--status-red`, `--accent-blue`, etc.) — reuse those instead of hardcoding hex values in new rules.
+Errors are `{error: "<short message>"}`: `400` bad input, `404` unknown id, `413` body > 16 KB, `415` not JSON, `503` database unreachable or not configured, `500` anything else. Database error details are logged on the server only.
 
-## Local development
+After every successful write, the server publishes `{type:"tickets-changed"}`. The records page then refetches, so the two iPads stay in sync. It also refetches when it becomes visible and after a reconnect.
+
+### Query-injection and input safety
+
+- Every query uses the `Bun.sql` tagged template (`` sql`... ${value}` ``), so values are sent as bound parameters and never spliced into SQL. **Never use `sql.unsafe` with request data.**
+- `view` is checked against a fixed list. `:id` must match `^[1-9][0-9]{0,18}$`.
+- Bodies must be `application/json` objects of at most 16 KB, with only the known keys and the right types (`{"name": {"$gt": ""}}` is rejected). Text is trimmed and CRLF is normalised. Length is counted in Unicode code points (matching the DB `CHECK`). Control characters other than newline and tab are rejected.
+- The restricted DB role limits the damage even if a query bug slipped through.
+- No CORS headers, so other origins can't read or write the API from a browser.
+- Ticket text is rendered as React text only (no `dangerouslySetInnerHTML`).
+
+If the database is down, the ticket pages show an error and keep what was typed, while the status sign keeps working.
+
+## nginx access rules
+
+The staff iPads are `192.168.4.11` and `192.168.4.12` (`nginx/snippets/control-ips.conf`). Shared proxy settings are in `nginx/snippets/proxy.conf`.
+
+| Path | Staff iPads | Everyone else |
+|---|---|---|
+| `/`, `/ticket`, `/records` | ✅ | ❌ 403 |
+| `/api/` | ✅ | ❌ 403 |
+| `/display` | ❌ 403 | ✅ |
+| `/ws`, JS/CSS bundles | ✅ | ✅ |
+
+To add or change a staff iPad, edit `control-ips.conf` **and** the two `deny` lines in the `/display` block of `nginx/default.conf`, then run `podman compose restart nginx`.
+
+## Configuration
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `POSTGRES_PASSWORD` | `.env` | Postgres superuser password (init/admin only) |
+| `APP_DB_PASSWORD` | `.env` | password of the app's restricted DB login |
+| `DATABASE_URL` | set by compose for `app`; in `.env` for local dev | app's DB connection |
+| `APP_TIMEZONE` | compose (`Europe/Zurich`) | time zone for Today/Yesterday/Week |
+| `TEST_DATABASE_URL` | `.env` (dev) | DB for integration tests; name must end in `_test` |
+| `PORT`, `NODE_ENV` | env | server port (3000); `production` disables Bun dev mode |
+
+`.env` is git-ignored and excluded from the image (`.dockerignore`). Generate passwords with `openssl rand -hex 32`. Hex keeps them URL-safe, which matters because they go inside `DATABASE_URL`.
+
+## Backup and wipe
 
 ```bash
-bun install
-bun run dev      # bun --hot index.ts — hot reload on save
+podman compose exec db pg_dump -U postgres proxydisplay > backup-$(date +%F).sql   # backup
+podman compose exec -T db psql -U postgres proxydisplay < backup.sql               # restore into an empty table
+podman compose down -v                                                             # ⚠ deletes ALL tickets (removes the volume)
 ```
 
-- Control console: `http://localhost:3000/`
-- Display sign: `http://localhost:3000/display`
+## Offline operation
 
-Open both in separate tabs/windows to see them sync live over the WebSocket.
+The finished system runs on a private network with no internet. It is built and installed while online, then disconnected.
 
-## Deployment
-
-- `Dockerfile` builds a `bun` image, installs production deps only, and runs `bun index.ts` on port 3000.
-- `docker-compose.yml` runs two containers:
-  - `app` — the Bun server (not exposed to the host directly, only `expose`d to the compose network).
-  - `nginx` — reverse proxy, publishes port 80, forwards to `app:3000`.
-- `nginx/default.conf` proxies everything to the app and explicitly forwards the `Upgrade`/`Connection` headers so the `/ws` WebSocket upgrade works through the proxy. If you add a new WebSocket path or move the app off port 3000, this file needs to match.
-
-```bash
-docker compose up --build
-```
-
-There is no environment-based configuration beyond `PORT` (server) and `NODE_ENV` (dev/prod mode) — see `index.ts`.
+- No page loads anything from outside (no CDN, web fonts or remote images). Keep it that way.
+- Images are pinned (`docker.io/oven/bun:1.4.5`, `docker.io/library/postgres:17-alpine`, `docker.io/library/nginx:1.27-alpine`), so the cached images keep running.
+- **Once offline, never run `podman compose up --build`, `podman compose pull`, or `down -v`.** Use `podman compose up -d` / `restart` only.
+- Without an internet time source, the server clock can drift, which shifts the Today/Yesterday boundaries. Point the host at a local NTP server if the network has one.
