@@ -1,21 +1,34 @@
 import { useState, type FormEvent } from "react";
 import { HeadsetIcon } from "./icons";
+import { createTicket } from "./ticketsApi";
+import { NAME_MAX, PROBLEM_MAX } from "./shared/tickets";
 
 export function TicketForm() {
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [confirmedName, setConfirmedName] = useState<string | null>(null);
 
-  const canSubmit = name.trim().length > 0 && problem.trim().length > 0;
+  const canSubmit = name.trim().length > 0 && problem.trim().length > 0 && !submitting;
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;
 
-    setConfirmedName(name.trim());
-    setTimeout(() => {
-      window.location.href = "/";
-    }, 1500);
+    setSubmitting(true);
+    setFailed(false);
+    try {
+      const ticket = await createTicket({ name, problem });
+      setConfirmedName(ticket.name);
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 1500);
+    } catch {
+      // Keep what was typed so nothing is lost.
+      setFailed(true);
+      setSubmitting(false);
+    }
   }
 
   if (confirmedName) {
@@ -50,6 +63,7 @@ export function TicketForm() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Visitor's name"
+          maxLength={NAME_MAX}
         />
 
         <label className="ticket-form__label" htmlFor="ticket-problem">
@@ -62,10 +76,17 @@ export function TicketForm() {
           onChange={(e) => setProblem(e.target.value)}
           placeholder="Describe the problem"
           rows={6}
+          maxLength={PROBLEM_MAX}
         />
 
+        {failed && (
+          <p className="ticket-form__error" role="alert">
+            Could not save the ticket — please try again.
+          </p>
+        )}
+
         <button type="submit" className="ticket-form__submit" disabled={!canSubmit}>
-          Submit
+          {submitting ? "Saving…" : "Submit"}
         </button>
       </form>
     </div>
