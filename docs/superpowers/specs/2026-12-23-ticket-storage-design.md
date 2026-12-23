@@ -60,6 +60,7 @@ This round also fixes a live bug and covers two deployment facts the user raised
 - Deployment: `docker-compose.yml` runs `app` + `nginx`. nginx is the only published service (port 80).
 - The target machine has internet during build and install (`docker compose up --build` pulls images and runs `bun install`). After that it is permanently offline. A later `--build` or `pull` would fail offline; normal `up`/restart and reboots use the locally cached images.
 - Bun version in use: 1.4.5.
+- Container runtime is **Podman** (`podman compose`), on the dev Mac and, assumed, the offline server. Use fully-qualified image names (`docker.io/...`). Podman only restarts containers after a host reboot if `podman-restart.service` is enabled; the README must say so. Rootless Podman needs `net.ipv4.ip_unprivileged_port_start=80` (or rootful) to publish port 80. Bind mounts get the `:z` SELinux label.
 
 ## Approaches considered
 
