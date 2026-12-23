@@ -153,3 +153,19 @@ test("reload backstop fires only once the server is reachable again", async () =
   await Bun.sleep(100);
   expect(env.reloads).toBe(1);
 });
+
+test("an attempt stuck while connecting is abandoned and retried", async () => {
+  // Accepts TCP but never answers the WebSocket handshake.
+  let accepted = 0;
+  const listener = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { open: () => void accepted++, data: () => {} },
+  });
+  try {
+    track(`ws://127.0.0.1:${listener.port}/ws`, fakeEnv(), { connectTimeoutMs: 100, backoff: () => 20 });
+    await waitFor(() => accepted >= 2, 2000);
+  } finally {
+    listener.stop(true);
+  }
+});

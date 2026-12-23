@@ -11,6 +11,7 @@
 //     the server answers again (a blind reload could strand Safari on an error page).
 
 import {
+  CONNECT_TIMEOUT_MS,
   HEARTBEAT_INTERVAL_MS,
   PONG_TIMEOUT_MS,
   RELOAD_AFTER_MS,
@@ -31,6 +32,7 @@ export interface ConnectionTiming {
   pongTimeoutMs: number;
   backoff(attempt: number): number;
   reloadAfterMs: number;
+  connectTimeoutMs: number;
 }
 
 export interface Connection {
@@ -78,6 +80,7 @@ export function createConnection(opts: ConnectionOptions): Connection {
     pongTimeoutMs: PONG_TIMEOUT_MS,
     backoff: backoffDelay,
     reloadAfterMs: RELOAD_AFTER_MS,
+    connectTimeoutMs: CONNECT_TIMEOUT_MS,
     ...opts.timing,
   };
 
@@ -85,6 +88,7 @@ export function createConnection(opts: ConnectionOptions): Connection {
   let socketWasOpen = false;
   let attempt = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
   let disconnectedSince: number | null = null;
   let pingSentAt: number | null = null;
   let lastPingAt = 0;
@@ -98,6 +102,11 @@ export function createConnection(opts: ConnectionOptions): Connection {
   function clearReconnectTimer() {
     if (reconnectTimer !== null) clearTimeout(reconnectTimer);
     reconnectTimer = null;
+  }
+
+  function clearConnectTimer() {
+    if (connectTimer !== null) clearTimeout(connectTimer);
+    connectTimer = null;
   }
 
   function sendPing() {
@@ -114,8 +123,19 @@ export function createConnection(opts: ConnectionOptions): Connection {
     socket = ws;
     socketWasOpen = false;
 
+    // An attempt can hang in CONNECTING (e.g. Wi-Fi half up after wake): give up and retry.
+    clearConnectTimer();
+    connectTimer = setTimeout(() => {
+      connectTimer = null;
+      if (socket === ws && ws.readyState === WebSocket.CONNECTING) {
+        handleDown();
+        ws.close();
+      }
+    }, timing.connectTimeoutMs);
+
     ws.addEventListener("open", () => {
       if (socket !== ws) return;
+      clearConnectTimer();
       socketWasOpen = true;
       attempt = 0;
       disconnectedSince = null;
@@ -213,6 +233,7 @@ export function createConnection(opts: ConnectionOptions): Connection {
     dispose() {
       disposed = true;
       clearReconnectTimer();
+      clearConnectTimer();
       clearInterval(ticker);
       const ws = socket;
       socket = null;

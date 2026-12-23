@@ -49,6 +49,15 @@ export function TicketCard({ ticket, view, onRemoved, onUpdated }: TicketCardPro
     });
   }
 
+  // Load the current text each time: the other iPad may have edited the ticket
+  // since this card was first shown, and stale text would overwrite that change.
+  function startEdit() {
+    setName(ticket.name);
+    setProblem(ticket.problem);
+    setMessage(null);
+    setEditing(true);
+  }
+
   function cancelEdit() {
     setName(ticket.name);
     setProblem(ticket.problem);
@@ -131,7 +140,7 @@ export function TicketCard({ ticket, view, onRemoved, onUpdated }: TicketCardPro
               Registered
             </label>
             <div className="ticket-card__actions">
-              <button type="button" className="ticket-card__btn" onClick={() => setEditing(true)} disabled={busy}>
+              <button type="button" className="ticket-card__btn" onClick={startEdit} disabled={busy}>
                 Edit
               </button>
               <button

@@ -5,6 +5,8 @@ export const HEARTBEAT_INTERVAL_MS = 10_000;
 export const PONG_TIMEOUT_MS = 5_000;
 export const MAX_BACKOFF_MS = 10_000;
 export const RELOAD_AFTER_MS = 120_000;
+/** A connection attempt still not open after this long is abandoned and retried. */
+export const CONNECT_TIMEOUT_MS = 10_000;
 
 const BASE_BACKOFF_MS = 500;
 
