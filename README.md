@@ -1,10 +1,10 @@
 # proxydisplay
 
-IT help-desk status sign plus a hand-written ticket log, for a private, offline network. See [ARCHITECTURE.md](ARCHITECTURE.md) for how it all fits together.
+IT help-desk status sign plus a hand-written ticket log, for a private, offline network. **Quick overview of all pages, endpoints and rules: [ENDPOINTS.md](ENDPOINTS.md).** Full details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Install on the server (while it still has internet)
 
-Requires Podman with a compose provider (`podman compose`, e.g. `podman-compose`).
+Requires Podman with a compose provider (`podman compose`, e.g. `podman-compose`). On a Raspberry Pi, use a **64-bit** OS: Bun has no 32-bit ARM build.
 
 ```bash
 cp .env.example .env
